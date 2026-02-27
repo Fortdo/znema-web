@@ -1,6 +1,10 @@
-// app/page.tsx
+"use client"; // ✨ 1. เพิ่มบรรทัดนี้เพื่อให้สามารถใช้งาน State และ Effect ได้
+
+import { useEffect, useState } from "react"; // ✨ 2. นำเข้า Hooks
 import Link from "next/link";
 import { TITLES } from "@/app/mockTitles";
+import { PosterCard } from "@/app/components/ui/PosterCard";
+import { getMyListApi } from "@/services/myListApi"; // ✨ 3. นำเข้า API
 
 const ZONES: Array<{
   key: "zmovie"| "zseries" | "zlive";
@@ -20,6 +24,22 @@ function pickZoneImage(zone: string) {
 export default function HomePage() {
   const featured = TITLES[1] || TITLES[0];
   const strip = TITLES.slice(0, 4);
+
+  // ✨ 4. สร้าง State สำหรับเก็บ ID ของหนังที่อยู่ใน My List
+  const [myListIds, setMyListIds] = useState<string[]>([]);
+
+  // ✨ 5. ดึงข้อมูล My List ตอนโหลดหน้าเว็บ
+  useEffect(() => {
+    getMyListApi()
+      .then((res) => {
+        // ดึงมาเฉพาะ id ของหนัง แล้วเก็บเป็น Array จะได้เช็คง่ายๆ
+        const ids = res.items.map((item) => item.id);
+        setMyListIds(ids);
+      })
+      .catch((err) => {
+        console.error("Failed to fetch My List:", err);
+      });
+  }, []); // [] หมายถึงให้ดึงข้อมูลแค่ครั้งเดียวตอนโหลดหน้าเว็บ
 
   return (
     <main className="min-h-screen bg-znema-bg text-znema-yellow-soft">
@@ -68,7 +88,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Quick tiles (เน้นภาพ + ตัวหนังสือน้อย) */}
+          {/* Quick tiles */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
             {ZONES.map((z) => (
               <Link
@@ -106,23 +126,18 @@ export default function HomePage() {
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {strip.map((t) => (
-              <Link
+              <PosterCard
                 key={t.id}
+                id={t.id}
                 href={`/title/${t.id}`}
-                className="group relative overflow-hidden rounded-2xl border border-znema-border/40 bg-black/40"
-              >
-                <div className="aspect-video">
-                  <img
-                    src={t.thumbnailUrl}
-                    alt={t.name}
-                    className="h-full w-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition"
-                  />
-                </div>
-                <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 to-transparent">
-                  <div className="text-[11px] text-znema-yellow-soft/80">{t.category}</div>
-                  <div className="text-sm font-semibold line-clamp-1">{t.name}</div>
-                </div>
-              </Link>
+                title={t.name}
+                imageUrl={t.thumbnailUrl || t.posterUrl}
+                zone={t.category}
+                year={t.year}
+                // ✨ 6. เช็คว่า id ของหนังเรื่องนี้ อยู่ในรายการ myListIds ไหม
+                // ถ้าอยู่จะได้ค่า true (ส่งผลให้หัวใจเป็นสีแดงตั้งแต่เริ่ม)
+                initialFavorite={myListIds.includes(t.id)} 
+              />
             ))}
           </div>
         </section>

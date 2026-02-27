@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { TITLES } from "@/app/mockTitles";
+import { PosterCard } from "@/app/components/ui/PosterCard"; // ✨ 1. นำเข้า PosterCard
 
 const CATEGORY_CONFIG: Record<string, { label: string; description: string }> = {
   zmovie: { label: "Z Movie", description: "ภาพยนตร์ทั่วไป" },
@@ -64,40 +65,24 @@ export default function CategoryPage() {
             <p className="text-base text-znema-yellow-soft/85">ยังไม่มีวิดีโอในหมวดนี้</p>
           </div>
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+            {/* ✨ 2. เรียกใช้ PosterCard วนลูปสร้างการ์ด */}
             {items.map((title) => (
-              <Link
+              <PosterCard
                 key={title.id}
+                id={title.id}
                 href={`/title/${title.id}`}
-                className="group relative overflow-hidden rounded-3xl border border-znema-border/55 bg-znema-surface/70 hover:shadow-[0_0_26px_rgba(250,204,21,0.35)] transition"
-              >
-                <div className="aspect-[2/3]">
-                  <img
-                    src={title.thumbnailUrl}
-                    alt={title.name}
-                    className="h-full w-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition"
-                  />
-                </div>
-
-                <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-transparent" />
-
-                <div className="absolute inset-x-0 bottom-0 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[11px] text-znema-yellow-soft/80">{title.category}</div>
-                      <div className="mt-1 text-base font-semibold line-clamp-1">{title.name}</div>
-                    </div>
-                    <div className="h-11 w-11 shrink-0 rounded-full border border-znema-border/70 bg-black/50 grid place-items-center group-hover:bg-znema-yellow group-hover:text-black transition-colors">
-                      <span className="text-lg font-bold">▶</span>
-                    </div>
+                title={title.name}
+                imageUrl={title.thumbnailUrl || title.posterUrl}
+                zone={title.category}
+                year={title.year}
+                // ถ้าอยากใส่ปุ่ม Play แบบเดิมไว้ตรงมุมขวาล่าง สามารถส่งผ่าน footerRight ได้เลยแบบนี้ครับ
+                footerRight={
+                  <div className="h-9 w-9 shrink-0 rounded-full border border-znema-border/70 bg-black/50 grid place-items-center group-hover:bg-znema-yellow group-hover:text-black transition-colors">
+                    <span className="text-sm font-bold">▶</span>
                   </div>
-                </div>
-
-                <div
-                  className="pointer-events-none absolute -inset-x-10 -bottom-8 h-20 bg-[radial-gradient(circle_at_bottom,_rgba(250,204,21,0.45),transparent_65%)] opacity-0 group-hover:opacity-100 transition-opacity"
-                  aria-hidden="true"
-                />
-              </Link>
+                }
+              />
             ))}
           </div>
         )}

@@ -61,11 +61,13 @@ export default function MyListPage() {
               {items.map((t) => (
                 <PosterCard
                   key={t.id}
+                  id={t.id}
                   href={`/watch/${encodeURIComponent(t.id)}`}
                   title={t.name}
                   imageUrl={t.posterUrl || t.backdropUrl}
                   year={t.year}
                   zone={t.zone}
+                  initialFavorite={true}
                   footerRight={
                     <Button
                       variant="ghost"
