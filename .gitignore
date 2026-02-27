@@ -1,0 +1,6 @@
+node_modules/
+.next/
+.idea/
+dist/
+.env
+znema-api/.git

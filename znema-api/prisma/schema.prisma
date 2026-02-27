@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  name         String
+  email        String          @unique
+  passwordHash String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  trialStartedAt DateTime?
+  trialUntil DateTime?
+
+  trialRemainingSec Int?
+  trialPausedAt DateTime?
+
+  myList       MyListItem[]
+  progress     WatchProgress[]
+}
+
+model Title {
+  id           String          @id
+  name         String
+  category     String
+  zone         String
+  description  String
+  thumbnailUrl String
+  videoUrl     String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  myListItems  MyListItem[]
+  progress     WatchProgress[]
+}
+
+model MyListItem {
+  id        String   @id @default(cuid())
+  userId    String
+  titleId   String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     Title    @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, titleId])
+  @@index([userId])
+}
+
+model WatchProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  titleId     String
+  currentTime Float
+  duration    Float
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       Title    @relation(fields: [titleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, titleId])
+  @@index([userId])
+}
