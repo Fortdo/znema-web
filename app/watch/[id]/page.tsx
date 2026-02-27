@@ -6,11 +6,14 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/app/AuthContext";
 import { getTitleApi, listTitlesApi, type Title } from "@/services/titlesApi";
-import { addToMyListApi } from "@/services/myListApi";
+// ✨ 1. เพิ่ม getMyListApi และ removeFromMyListApi
+import { addToMyListApi, getMyListApi, removeFromMyListApi } from "@/services/myListApi";
 import { getProgressApi, upsertProgressApi } from "@/services/progressApi";
 import { trialMeApi } from "@/services/trialApi";
 
 import ZnemaPlayer from "@/app/components/ZnemaPlayer";
+// ✨ 2. นำเข้า PosterCard
+import { PosterCard } from "@/app/components/ui/PosterCard";
 
 function fmtRemain(sec: number) {
   const s = Math.max(0, Math.floor(sec));
@@ -34,7 +37,11 @@ export default function WatchPage() {
   const [initialTimeSec, setInitialTimeSec] = useState<number | undefined>(undefined);
   const [toast, setToast] = useState<string | null>(null);
 
-  // ✅ Gate: ต้อง login + trial active
+  // ✨ 3. เพิ่ม State สำหรับจัดการระบบ Favorite
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [myListIds, setMyListIds] = useState<string[]>([]);
+
+  // Gate: ต้อง login + trial active
   const [gateLoading, setGateLoading] = useState(true);
   const [trialActive, setTrialActive] = useState(false);
   const [trialUntilMs, setTrialUntilMs] = useState<number | null>(null);
@@ -48,7 +55,6 @@ export default function WatchPage() {
     (pushToast as any)._t = window.setTimeout(() => setToast(null), 2200);
   }
 
-  // ✅ Redirect ถ้ายังไม่ login
   useEffect(() => {
     if (!isHydrated) return;
     if (!user) {
@@ -56,12 +62,11 @@ export default function WatchPage() {
     }
   }, [isHydrated, user, router, id]);
 
-  // ✅ ตรวจ trial จาก server (/api/trial/me)
   useEffect(() => {
     let alive = true;
     async function check() {
       if (!isHydrated) return;
-      if (!user) return; // ยังไม่ login -> เด้งไปแล้ว
+      if (!user) return; 
 
       try {
         setGateLoading(true);
@@ -71,7 +76,6 @@ export default function WatchPage() {
 
         setTrialActive(!!me.isTrialActive);
 
-        // ใช้ trialUntil จาก server เพื่อทำ countdown
         if (me.trialUntil) {
           const ms = Date.parse(me.trialUntil);
           setTrialUntilMs(Number.isFinite(ms) ? ms : null);
@@ -80,7 +84,6 @@ export default function WatchPage() {
         }
       } catch (e: any) {
         if (!alive) return;
-        // ถ้า api มีปัญหา ให้ถือว่า "ยังดูไม่ได้" เพื่อความปลอดภัย
         setTrialActive(false);
         setTrialUntilMs(null);
       } finally {
@@ -95,7 +98,6 @@ export default function WatchPage() {
     };
   }, [isHydrated, user, id]);
 
-  // countdown จาก trialUntilMs
   useEffect(() => {
     if (!trialUntilMs) {
       setTrialSec(0);
@@ -107,12 +109,11 @@ export default function WatchPage() {
     return () => window.clearInterval(t);
   }, [trialUntilMs]);
 
-  // โหลดข้อมูล title/related/progress (หลัง login แล้ว)
   useEffect(() => {
     let alive = true;
 
     async function load() {
-      if (!user) return; // ต้อง login ก่อนค่อยโหลด
+      if (!user) return; 
       try {
         setLoading(true);
         setError(null);
@@ -124,6 +125,17 @@ export default function WatchPage() {
         const rel = await listTitlesApi({ zone: data.zone, limit: 12, excludeId: id });
         if (!alive) return;
         setRelated(rel.items || []);
+
+        // ✨ 4. โหลดข้อมูล My List พร้อมกัน เพื่อเช็คสถานะปุ่ม
+        try {
+          const list = await getMyListApi();
+          if (!alive) return;
+          const ids = list.items.map((i) => i.id);
+          setMyListIds(ids);
+          setIsFavorite(ids.includes(id));
+        } catch (e) {
+          console.error("Failed to load My List", e);
+        }
 
         try {
           const prog = await getProgressApi(id);
@@ -156,7 +168,8 @@ export default function WatchPage() {
     return arr;
   }, [title?.year, title?.zone]);
 
-  async function handleAddToMyList() {
+  // ✨ 5. อัปเดตฟังก์ชันให้รองรับทั้งการ เพิ่ม และ ลบ My List
+  async function handleToggleFavorite() {
     if (!user) {
       pushToast("ต้องเข้าสู่ระบบก่อน");
       router.push(`/login?next=${encodeURIComponent(`/watch/${id}`)}`);
@@ -165,10 +178,17 @@ export default function WatchPage() {
     if (!title) return;
 
     try {
-      await addToMyListApi(title.id);
-      pushToast("เพิ่มใน My List แล้ว");
+      if (isFavorite) {
+        await removeFromMyListApi(title.id);
+        setIsFavorite(false);
+        pushToast("ลบออกจาก My List แล้ว");
+      } else {
+        await addToMyListApi(title.id);
+        setIsFavorite(true);
+        pushToast("เพิ่มใน My List แล้ว");
+      }
     } catch (e: any) {
-      pushToast(e?.message || "เพิ่มไม่สำเร็จ");
+      pushToast(e?.message || "ดำเนินการไม่สำเร็จ");
     }
   }
 
@@ -177,7 +197,6 @@ export default function WatchPage() {
     return <main className="min-h-screen bg-znema-bg" />;
   }
 
-  // ระหว่างเช็ค gate หรือโหลดข้อมูล
   if (gateLoading || loading) {
     return (
       <main className="min-h-screen bg-znema-bg text-znema-yellow-soft">
@@ -193,7 +212,6 @@ export default function WatchPage() {
     );
   }
 
-  // ถ้า login แล้ว แต่ trial ยังไม่ active → ล็อกหน้าไว้
   if (user && !trialActive) {
     return (
       <main className="min-h-screen bg-znema-bg text-znema-yellow-soft">
@@ -265,7 +283,6 @@ export default function WatchPage() {
   // ---------- Allowed (trialActive) ----------
   return (
     <main className="min-h-screen bg-znema-bg text-znema-yellow-soft">
-      {/* subtle background */}
       <div className="pointer-events-none fixed inset-0 -z-10">
         <div className="absolute inset-0 bg-[radial-gradient(900px_450px_at_12%_12%,rgba(255,235,120,0.10),transparent_65%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(900px_450px_at_88%_12%,rgba(255,235,120,0.07),transparent_70%)]" />
@@ -282,12 +299,17 @@ export default function WatchPage() {
           </Link>
 
           <div className="flex items-center gap-2">
+            {/* ✨ 6. เปลี่ยนดีไซน์ปุ่ม My List ด้านบนให้รับกับสถานะ */}
             <button
               type="button"
-              onClick={handleAddToMyList}
-              className="inline-flex items-center gap-2 rounded-full bg-znema-yellow px-5 py-2.5 text-black font-semibold hover:brightness-110 active:scale-[0.99] transition"
+              onClick={handleToggleFavorite}
+              className={
+                isFavorite
+                  ? "inline-flex items-center gap-2 rounded-full border border-red-500 bg-red-600/20 px-5 py-2.5 text-red-500 font-semibold hover:bg-red-600/40 transition"
+                  : "inline-flex items-center gap-2 rounded-full bg-znema-yellow px-5 py-2.5 text-black font-semibold hover:brightness-110 active:scale-[0.99] transition"
+              }
             >
-              + เพิ่มใน My List
+              {isFavorite ? "❤️ ลบออกจาก My List" : "+ เพิ่มใน My List"}
             </button>
           </div>
         </div>
@@ -332,35 +354,19 @@ export default function WatchPage() {
             </div>
           ) : (
             <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-              {related.map((it) => {
-                const img = it.posterUrl || it.backdropUrl;
-                return (
-                  <Link
-                    key={it.id}
-                    href={`/watch/${encodeURIComponent(it.id)}`}
-                    className="group rounded-3xl overflow-hidden border border-znema-border/40 bg-black/40 hover:border-znema-yellow/40 transition"
-                  >
-                    <div className="relative aspect-[2/3] bg-black">
-                      {img ? (
-                        <img
-                          src={img}
-                          alt={it.name}
-                          className="absolute inset-0 h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="absolute inset-0 grid place-items-center text-znema-yellow-soft/30 text-sm">
-                          ไม่มีรูป
-                        </div>
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent opacity-90" />
-                      <div className="absolute bottom-0 left-0 right-0 p-3">
-                        <div className="text-sm font-semibold leading-snug line-clamp-2">{it.name}</div>
-                        {it.year ? <div className="mt-1 text-xs text-znema-yellow-soft/60">{it.year}</div> : null}
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
+              {/* ✨ 7. เรียกใช้ PosterCard แทนโค้ดแบบเดิม */}
+              {related.map((it) => (
+                <PosterCard
+                  key={it.id}
+                  id={it.id}
+                  href={`/watch/${encodeURIComponent(it.id)}`}
+                  title={it.name}
+                  imageUrl={it.posterUrl || it.backdropUrl}
+                  year={it.year}
+                  zone={it.zone}
+                  initialFavorite={myListIds.includes(it.id)}
+                />
+              ))}
             </div>
           )}
         </section>

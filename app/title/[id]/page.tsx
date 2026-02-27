@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useEffect, useState } from "react"; // ✨ 1. เพิ่ม Hooks
 
 import { TITLES } from "@/app/mockTitles";
 import { PageShell } from "@/app/components/ui/PageShell";
@@ -10,12 +11,50 @@ import { Button } from "@/app/components/ui/Button";
 import { Badge } from "@/app/components/ui/Badge";
 import { PosterCard } from "@/app/components/ui/PosterCard";
 
+// ✨ 2. นำเข้า API My List
+import { getMyListApi, addToMyListApi, removeFromMyListApi } from "@/services/myListApi"; 
+
 export default function TitleDetailPage() {
   const params = useParams();
   const idRaw = (params as any)?.id;
   const id = Array.isArray(idRaw) ? idRaw[0] : (idRaw as string);
 
   const title = TITLES.find((t) => t.id === id);
+
+  // ✨ 3. สร้าง State สำหรับระบบ Favorite
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [isFavLoading, setIsFavLoading] = useState(false);
+
+  // ✨ 4. โหลดสถานะ Favorite ตอนเปิดหน้านี้
+  useEffect(() => {
+    if (!title) return;
+    getMyListApi()
+      .then((res) => {
+        const found = res.items.some((item) => item.id === title.id);
+        setIsFavorite(found);
+      })
+      .catch(() => console.error("Failed to check My List"));
+  }, [title]);
+
+  // ✨ 5. ฟังก์ชันสำหรับกดปุ่ม เพิ่ม/ลบ My List
+  const handleToggleFavorite = async () => {
+    if (!title || isFavLoading) return;
+    setIsFavLoading(true);
+    try {
+      if (isFavorite) {
+        await removeFromMyListApi(title.id);
+        setIsFavorite(false);
+      } else {
+        await addToMyListApi(title.id);
+        setIsFavorite(true);
+      }
+    } catch (error) {
+      console.error("Failed to toggle My List", error);
+      alert("เกิดข้อผิดพลาดในการอัปเดต My List");
+    } finally {
+      setIsFavLoading(false);
+    }
+  };
 
   if (!title) {
     return (
@@ -99,11 +138,14 @@ export default function TitleDetailPage() {
                     <Button variant="primary">เล่นวิดีโอ</Button>
                   </Link>
 
+                  {/* ✨ 6. เปลี่ยนปุ่มให้ทำงานจริงและเปลี่ยนข้อความ/สีตามสถานะ */}
                   <Button
-                    variant="outline"
-                    onClick={() => window.alert("เดโม UI: ปุ่มนี้ไว้เชื่อม My List ภายหลัง")}
+                    variant={isFavorite ? "primary" : "outline"}
+                    className={isFavorite ? "bg-red-600/20 text-red-500 border-red-500 hover:bg-red-600/40" : ""}
+                    onClick={handleToggleFavorite}
+                    disabled={isFavLoading}
                   >
-                    + เพิ่มใน My List
+                    {isFavLoading ? "รอสักครู่..." : isFavorite ? "❤️ ลบออกจาก My List" : "+ เพิ่มใน My List"}
                   </Button>
 
                   <Link href="/browse">
@@ -157,6 +199,7 @@ export default function TitleDetailPage() {
             {related.map((item) => (
               <PosterCard
                 key={item.id}
+                id={item.id} /* ✨ อย่าลืมส่ง id เข้า PosterCard ด้วย */
                 href={`/title/${encodeURIComponent(item.id)}`}
                 title={item.name}
                 imageUrl={(item as any).posterUrl || (item as any).thumbnailUrl}

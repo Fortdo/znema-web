@@ -17,7 +17,7 @@ function normalizeBaseUrl(raw: string) {
 }
 
 function buildUrl(path: string) {
-  const base = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001");
+  const base = normalizeBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001");
   const p = path.startsWith("/") ? path : `/${path}`;
 
   // ถ้า base ลงท้ายด้วย /api แล้ว ไม่ต้องเติมซ้ำ
